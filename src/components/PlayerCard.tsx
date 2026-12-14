@@ -1,3 +1,4 @@
+import { countryName, flagUrl } from "@/lib/countries";
 import type { Team, UserProfile } from "@/lib/types";
 import { cardTier, cn, overall, RATING_KEYS, DEFAULT_RATINGS } from "@/lib/utils";
 
@@ -53,9 +54,19 @@ export function PlayerCard({
             <p className={cn("mt-1 font-display font-bold", size === "sm" ? "text-sm" : "text-lg")}>
               {player.position ?? "—"}
             </p>
+            <div className={cn("my-1.5 h-px bg-current opacity-30", size === "sm" ? "w-6" : "w-9")} />
+            {player.nationality && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={flagUrl(player.nationality, 80)}
+                alt={countryName(player.nationality)}
+                title={countryName(player.nationality)}
+                className={cn("rounded-[3px] object-cover shadow-sm", size === "sm" ? "h-4 w-6" : "h-6 w-9")}
+              />
+            )}
             {team?.crestUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={team.crestUrl} alt={team.name} className={cn("mt-2 rounded-md object-cover", size === "sm" ? "size-6" : "size-9")} />
+              <img src={team.crestUrl} alt={team.name} className={cn("mt-1.5 rounded-md object-cover", size === "sm" ? "size-6" : "size-9")} />
             ) : (
               <p className="mt-2 max-w-16 text-[10px] font-bold uppercase leading-tight opacity-70">{team?.name}</p>
             )}
@@ -63,12 +74,13 @@ export function PlayerCard({
           <div
             className={cn(
               "overflow-hidden rounded-2xl bg-black/15",
-              size === "sm" ? "size-20" : size === "md" ? "size-32" : "size-40",
+              // Marco vertical (4:5) para que quepan cabeza y hombros sin recortar la cara.
+              size === "sm" ? "h-24 w-20" : size === "md" ? "h-40 w-32" : "h-48 w-40",
             )}
           >
             {player.photoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={player.photoUrl} alt={player.name} className="size-full object-cover" />
+              <img src={player.photoUrl} alt={player.name} className="size-full object-cover object-[50%_20%]" />
             ) : (
               <span className="grid size-full place-items-center font-display text-4xl font-black opacity-40">{initials}</span>
             )}
@@ -85,8 +97,8 @@ export function PlayerCard({
         <div className={cn("relative grid grid-cols-2 gap-x-4 gap-y-1", size === "sm" ? "px-3 pb-3 text-xs" : "px-6 pb-5 text-sm")}>
           {RATING_KEYS.map(({ key, label }) => (
             <div key={key} className="flex items-baseline justify-between">
-              <span className="font-display font-black">{ratings[key]}</span>
               <span className="font-semibold opacity-70">{label}</span>
+              <span className="font-display font-black">{ratings[key]}</span>
             </div>
           ))}
         </div>

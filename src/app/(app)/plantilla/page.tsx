@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { doc, updateDoc } from "firebase/firestore";
 import { Copy } from "lucide-react";
+import { CountrySelect } from "@/components/CountrySelect";
 import { PhotoPicker } from "@/components/PhotoPicker";
 import { PlayerCard } from "@/components/PlayerCard";
 import { RequireRole } from "@/components/RequireRole";
@@ -97,6 +98,7 @@ function PlayerEditor({ player, onDone }: { player: UserProfile; onDone: () => v
   const [position, setPosition] = useState(player.position ?? "");
   const [ratings, setRatings] = useState<Ratings>(player.ratings ?? DEFAULT_RATINGS);
   const [photoUrl, setPhotoUrl] = useState(player.photoUrl ?? "");
+  const [nationality, setNationality] = useState(player.nationality ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -109,6 +111,7 @@ function PlayerEditor({ player, onDone }: { player: UserProfile; onDone: () => v
         position: position || null,
         ratings,
         photoUrl: photoUrl || null,
+        nationality: nationality || null,
       });
       onDone();
     } catch (e) {
@@ -138,6 +141,9 @@ function PlayerEditor({ player, onDone }: { player: UserProfile; onDone: () => v
           </Select>
         </Field>
       </div>
+      <Field label="Nacionalidad">
+        <CountrySelect value={nationality} onChange={setNationality} />
+      </Field>
       <div>
         <p className="mb-2 text-sm font-medium text-muted">
           Valoraciones · media <span className="font-display text-lg font-black text-accent">{overall(ratings)}</span>

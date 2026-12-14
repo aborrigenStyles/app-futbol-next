@@ -30,6 +30,8 @@ export interface UserProfile {
   storeId?: string | null;
   number?: number | null;
   position?: string | null;
+  /** Código ISO de país en minúsculas (es, co, ar…). */
+  nationality?: string | null;
   photoUrl?: string | null;
   ratings?: Ratings | null;
   fcmTokens?: string[];

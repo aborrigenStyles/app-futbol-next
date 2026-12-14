@@ -40,16 +40,16 @@ service cloud.firestore {
       allow update: if isAdmin()
         // El propio usuario: datos personales y tokens de notificación.
         || (request.auth.uid == uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'photoUrl', 'fcmTokens']))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'photoUrl', 'nationality', 'fcmTokens']))
         // El propio usuario sin equipo puede unirse con un código.
         || (request.auth.uid == uid
             && resource.data.get('teamId', null) == null
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['teamId', 'joinCode'])
             && validJoin(request.resource.data))
-        // El profe edita dorsal, posición, valoraciones y foto de sus jugadores.
+        // El profe edita dorsal, posición, valoraciones, foto y nacionalidad de sus jugadores.
         || (resource.data.role == 'player'
             && isCoachOf(resource.data.get('teamId', null))
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['number', 'position', 'ratings', 'photoUrl']));
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['number', 'position', 'ratings', 'photoUrl', 'nationality']));
 
       allow delete: if isAdmin();
     }
