@@ -3,10 +3,12 @@ runConfig:
   minInstances: 0
   maxInstances: 2
 
-env:
-  # Clave VAPID pública para notificaciones push (Consola → Cloud Messaging → Certificados push web).
-  - variable: NEXT_PUBLIC_FIREBASE_VAPID_KEY
-    value: ""
-    availability:
-      - BUILD
-      - RUNTIME
+# Para activar las notificaciones push, descomenta y pon tu clave VAPID pública
+# (Consola de Firebase → Configuración → Cloud Messaging → Certificados push web):
+#
+# env:
+#   - variable: NEXT_PUBLIC_FIREBASE_VAPID_KEY
+#     value: TU_CLAVE_VAPID
+#     availability:
+#       - BUILD
+#       - RUNTIME
