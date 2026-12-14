@@ -1,14 +1,10 @@
-# Configuración de Firebase App Hosting (despliegue de Next.js).
 runConfig:
   minInstances: 0
   maxInstances: 2
 
-# Para activar las notificaciones push, descomenta y pon tu clave VAPID pública
-# (Consola de Firebase → Configuración → Cloud Messaging → Certificados push web):
-#
-# env:
-#   - variable: NEXT_PUBLIC_FIREBASE_VAPID_KEY
-#     value: TU_CLAVE_VAPID
-#     availability:
-#       - BUILD
-#       - RUNTIME
+env:
+  - variable: NEXT_PUBLIC_FIREBASE_VAPID_KEY
+    value: BMP9MbkegdRMscocdUeTGFkjaWVfNrSgkDJGXLbhbi8ctQX8uaw4_VsVEx3pN-Tl9u5hxdtqso7j2QxRraT0V54
+    availability:
+      - BUILD
+      - RUNTIME
