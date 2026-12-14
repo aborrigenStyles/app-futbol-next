@@ -3,6 +3,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { collection, doc, query, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
 import { Copy, Pencil, Plus, RefreshCw, Store as StoreIcon, Upload, Users } from "lucide-react";
+import { PhotoPicker } from "@/components/PhotoPicker";
 import { RequireRole } from "@/components/RequireRole";
 import { Badge, Button, Card, EmptyState, ErrorText, Field, Input, Loading, Modal, PageHeader, Select } from "@/components/ui";
 import { teamName, useStores, useTeams } from "@/lib/data";
@@ -276,6 +277,7 @@ function UserForm({ user, teams, stores, onDone }: { user: UserProfile; teams: T
   const [storeId, setStoreId] = useState(user.storeId ?? "");
   const [number, setNumber] = useState(user.number?.toString() ?? "");
   const [position, setPosition] = useState(user.position ?? "");
+  const [photoUrl, setPhotoUrl] = useState(user.photoUrl ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -284,6 +286,7 @@ function UserForm({ user, teams, stores, onDone }: { user: UserProfile; teams: T
     setBusy(true);
     try {
       await updateDoc(doc(db, "users", user.id), {
+        photoUrl: photoUrl || null,
         role,
         teamId: role === "player" || role === "coach" ? teamId || null : null,
         storeId: role === "store" ? storeId || null : null,
@@ -332,6 +335,11 @@ function UserForm({ user, teams, stores, onDone }: { user: UserProfile; teams: T
               </option>
             ))}
           </Select>
+        </Field>
+      )}
+      {role === "player" && (
+        <Field label="Foto del jugador">
+          <PhotoPicker uid={user.id} value={photoUrl} onChange={setPhotoUrl} />
         </Field>
       )}
       {role === "player" && (

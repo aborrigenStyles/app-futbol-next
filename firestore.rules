@@ -46,10 +46,10 @@ service cloud.firestore {
             && resource.data.get('teamId', null) == null
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['teamId', 'joinCode'])
             && validJoin(request.resource.data))
-        // El profe edita dorsal, posición y valoraciones de sus jugadores.
+        // El profe edita dorsal, posición, valoraciones y foto de sus jugadores.
         || (resource.data.role == 'player'
             && isCoachOf(resource.data.get('teamId', null))
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['number', 'position', 'ratings']));
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['number', 'position', 'ratings', 'photoUrl']));
 
       allow delete: if isAdmin();
     }

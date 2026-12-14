@@ -11,6 +11,7 @@ export const ROLE_LABEL: Record<Role, string> = {
 
 /** Valoraciones de la carta (0-99). */
 export interface Ratings {
+  /** Ritmo (se muestra como RIT). */
   vel: number;
   tir: number;
   pas: number;

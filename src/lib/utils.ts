@@ -58,7 +58,7 @@ export function toInputDate(d: Date) {
 export const POSITIONS = ["POR", "DFC", "LD", "LI", "MCD", "MC", "MCO", "ED", "EI", "DC"] as const;
 
 export const RATING_KEYS: { key: keyof Ratings; label: string }[] = [
-  { key: "vel", label: "VEL" },
+  { key: "vel", label: "RIT" }, // "vel" se mantiene como clave interna; en la carta se muestra RITMO
   { key: "tir", label: "TIR" },
   { key: "pas", label: "PAS" },
   { key: "reg", label: "REG" },

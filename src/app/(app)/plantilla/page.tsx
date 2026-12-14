@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { doc, updateDoc } from "firebase/firestore";
 import { Copy } from "lucide-react";
+import { PhotoPicker } from "@/components/PhotoPicker";
 import { PlayerCard } from "@/components/PlayerCard";
 import { RequireRole } from "@/components/RequireRole";
 import { Button, Card, EmptyState, ErrorText, Field, Input, Loading, Modal, PageHeader, Select } from "@/components/ui";
@@ -95,6 +96,7 @@ function PlayerEditor({ player, onDone }: { player: UserProfile; onDone: () => v
   const [number, setNumber] = useState<string>(player.number?.toString() ?? "");
   const [position, setPosition] = useState(player.position ?? "");
   const [ratings, setRatings] = useState<Ratings>(player.ratings ?? DEFAULT_RATINGS);
+  const [photoUrl, setPhotoUrl] = useState(player.photoUrl ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -106,6 +108,7 @@ function PlayerEditor({ player, onDone }: { player: UserProfile; onDone: () => v
         number: number === "" ? null : Number(number),
         position: position || null,
         ratings,
+        photoUrl: photoUrl || null,
       });
       onDone();
     } catch (e) {
@@ -117,6 +120,9 @@ function PlayerEditor({ player, onDone }: { player: UserProfile; onDone: () => v
 
   return (
     <div className="flex flex-col gap-4">
+      <Field label="Foto del jugador">
+        <PhotoPicker uid={player.id} value={photoUrl} onChange={setPhotoUrl} />
+      </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Dorsal">
           <Input type="number" min={1} max={99} value={number} onChange={(e) => setNumber(e.target.value)} />
