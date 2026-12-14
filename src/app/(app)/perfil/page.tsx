@@ -10,7 +10,7 @@ import { Badge, Button, Card, ErrorText, Field, Input, PageHeader } from "@/comp
 import { useAuth } from "@/lib/auth";
 import { useTeam } from "@/lib/data";
 import { auth, db } from "@/lib/firebase";
-import { enablePush } from "@/lib/messaging";
+import { enablePush, sendTestPush } from "@/lib/messaging";
 import { ROLE_LABEL } from "@/lib/types";
 import { errorMessage } from "@/lib/utils";
 
@@ -61,6 +61,16 @@ export default function PerfilPage() {
       setMsg("Notificaciones activadas en este dispositivo.");
     });
 
+  const testPush = () =>
+    run("test", async () => {
+      const r = await sendTestPush();
+      setMsg(
+        r.sent > 0
+          ? `Prueba enviada a ${r.sent} de ${r.devices} dispositivo(s). Debería llegarte en unos segundos.`
+          : "No se pudo entregar a ningún dispositivo. Vuelve a pulsar Activar en este móvil.",
+      );
+    });
+
   const extra = navFor(profile.role).filter((n) => n.href !== "/perfil");
 
   return (
@@ -100,9 +110,14 @@ export default function PerfilPage() {
           <p className="font-semibold">Notificaciones</p>
           <p className="text-xs text-muted">Recordatorios de partidos y mensajes del entrenador.</p>
         </div>
-        <Button variant="secondary" onClick={notifications} loading={busy === "push"}>
-          <Bell className="size-4" /> Activar
-        </Button>
+        <div className="flex flex-col gap-2">
+          <Button variant="secondary" onClick={notifications} loading={busy === "push"}>
+            <Bell className="size-4" /> Activar
+          </Button>
+          <Button variant="ghost" size="sm" onClick={testPush} loading={busy === "test"}>
+            Enviar prueba
+          </Button>
+        </div>
       </Card>
 
       <ErrorText>{error}</ErrorText>

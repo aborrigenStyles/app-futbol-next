@@ -1,6 +1,7 @@
 "use client";
 
 import { arrayUnion, doc, updateDoc } from "firebase/firestore";
+import { getFunctions, httpsCallable } from "firebase/functions";
 import { getMessaging, getToken, isSupported, onMessage } from "firebase/messaging";
 import { app, db } from "./firebase";
 
@@ -18,7 +19,7 @@ export async function enablePush(uid: string): Promise<{ ok: boolean; reason?: s
     };
   }
   const vapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY;
-  if (!vapidKey) return { ok: false, reason: "Falta NEXT_PUBLIC_FIREBASE_VAPID_KEY en .env.local." };
+  if (!vapidKey) return { ok: false, reason: "Las notificaciones aún no están configuradas en esta versión de la app." };
 
   const permission = await Notification.requestPermission();
   if (permission !== "granted") return { ok: false, reason: "Has bloqueado las notificaciones." };
@@ -37,4 +38,11 @@ export async function listenForeground(cb: (title: string, body: string) => void
   return onMessage(getMessaging(app), (payload) => {
     cb(payload.notification?.title ?? "Aviso", payload.notification?.body ?? "");
   });
+}
+
+/** Pide a la Function sendTestPush que mande una notificación a los dispositivos del usuario. */
+export async function sendTestPush() {
+  const call = httpsCallable<void, { sent: number; devices: number }>(getFunctions(app, "europe-west1"), "sendTestPush");
+  const res = await call();
+  return res.data;
 }

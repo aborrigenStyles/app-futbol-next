@@ -3,14 +3,17 @@
  * Requieren el plan Blaze. Despliegue: `firebase deploy --only functions`.
  *
  * - onTeamMessage: push a todo el equipo cuando el profe publica un mensaje.
+ * - onEventCreated: push al equipo cuando el profe crea un partido.
  * - eventReminders: cada hora avisa a quien no ha confirmado un evento de las próximas 24 h,
  *   y manda la motivación ~2 h antes de cada partido.
+ * - sendTestPush: el usuario se manda una notificación de prueba a sí mismo (botón en Perfil).
  */
 import { initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
 import { setGlobalOptions } from "firebase-functions/v2";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
+import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import * as logger from "firebase-functions/logger";
 
@@ -39,6 +42,7 @@ async function notifyUsers(users: { id: string; data: UserDoc }[], title: string
   const owners = new Map<string, string>(); // token -> uid
   for (const u of users) for (const t of u.data.fcmTokens ?? []) owners.set(t, u.id);
   const tokens = [...owners.keys()];
+  logger.info(`notifyUsers: ${users.length} usuarios, ${tokens.length} dispositivos`);
   if (!tokens.length) return 0;
 
   let sent = 0;
@@ -51,6 +55,9 @@ async function notifyUsers(users: { id: string; data: UserDoc }[], title: string
       webpush: { fcmOptions: { link: url } },
     });
     sent += res.successCount;
+    res.responses.forEach((r, k) => {
+      if (!r.success) logger.warn(`Fallo al enviar a ${owners.get(chunk[k])}: ${r.error?.code} ${r.error?.message}`);
+    });
     const dead = res.responses
       .map((r, k) => (!r.success && r.error?.code === "messaging/registration-token-not-registered" ? chunk[k] : null))
       .filter((t): t is string => !!t);
@@ -74,6 +81,49 @@ export const onTeamMessage = onDocumentCreated("teams/{teamId}/messages/{message
   const title = msg.type === "motivation" ? "🔥 Mensaje del entrenador" : "📣 Aviso del equipo";
   const sent = await notifyUsers(players, title, String(msg.text).slice(0, 180), "/mensajes");
   logger.info(`Mensaje ${event.params.messageId}: ${sent} notificaciones`);
+});
+
+/**
+ * Push al equipo cuando se crea un PARTIDO.
+ * Los entrenamientos no avisan al crearse (los recurrentes llegarían de golpe);
+ * para ellos está el recordatorio de 24 h.
+ */
+export const onEventCreated = onDocumentCreated("events/{eventId}", async (event) => {
+  const e = event.data?.data();
+  if (!e || e.type !== "match" || e.status === "cancelled") return;
+  const when = (e.startsAt as Timestamp).toDate().toLocaleString("es-ES", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Europe/Madrid",
+  });
+  const players = await teamPlayers(e.teamId);
+  const sent = await notifyUsers(
+    players,
+    `⚽ Nuevo partido${e.opponent ? ` vs ${e.opponent}` : ""}`,
+    `${when} · ${e.location}. ¿Vienes? Confírmalo en la app.`,
+    `/eventos/${event.params.eventId}`,
+  );
+  logger.info(`Evento ${event.params.eventId}: ${sent} notificaciones`);
+});
+
+/** Notificación de prueba al propio usuario (para comprobar que su móvil recibe avisos). */
+export const sendTestPush = onCall(async (req) => {
+  if (!req.auth) throw new HttpsError("unauthenticated", "Inicia sesión.");
+  const snap = await db.doc(`users/${req.auth.uid}`).get();
+  const data = snap.data() as UserDoc | undefined;
+  if (!data?.fcmTokens?.length) {
+    throw new HttpsError("failed-precondition", "Este usuario no tiene ningún dispositivo con notificaciones activadas.");
+  }
+  const sent = await notifyUsers(
+    [{ id: snap.id, data }],
+    "🔔 Prueba de notificación",
+    "Si ves esto, las notificaciones funcionan en este dispositivo.",
+    "/perfil",
+  );
+  return { sent, devices: data.fcmTokens.length };
 });
 
 /** Recordatorios de asistencia y motivación previa a los partidos. */

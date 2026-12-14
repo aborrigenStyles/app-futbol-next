@@ -19,6 +19,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
+import { PushToast } from "./PushToast";
 import { useTeam } from "@/lib/data";
 import type { Role } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -67,6 +68,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[240px_1fr]">
+      <PushToast />
       {/* Barra lateral (escritorio) */}
       <aside className="sticky top-0 hidden h-dvh flex-col border-r border-line bg-surface/60 p-4 md:flex">
         <Link href="/" className="mb-6 flex items-center gap-3 px-2">
