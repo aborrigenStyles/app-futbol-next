@@ -1,0 +1,136 @@
+rules_version = '2';
+
+// Roles guardados en users/{uid}.role: player | coach | admin | store
+// - player: ve su equipo y confirma SU asistencia.
+// - coach: gestiona eventos, convocatoria, estadísticas, jugadas y mensajes de SU equipo.
+// - admin: todo.
+// - store: publica productos de SU tienda (users/{uid}.storeId).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function userPath(uid) { return /databases/$(database)/documents/users/$(uid); }
+    function hasProfile() { return signedIn() && exists(userPath(request.auth.uid)); }
+    function me() { return get(userPath(request.auth.uid)).data; }
+    function isAdmin() { return hasProfile() && me().role == 'admin'; }
+    function myTeam() { return me().get('teamId', null); }
+    function inTeam(teamId) { return hasProfile() && teamId != null && myTeam() == teamId; }
+    function isCoachOf(teamId) { return hasProfile() && me().role == 'coach' && teamId != null && myTeam() == teamId; }
+    function isStoreOf(storeId) { return hasProfile() && me().role == 'store' && storeId != null && me().get('storeId', null) == storeId; }
+
+    // Un código de equipo válido para el teamId que se intenta poner.
+    function validJoin(data) {
+      return data.get('teamId', null) == null
+        || (data.get('joinCode', '') is string
+            && data.get('joinCode', '') != ''
+            && exists(/databases/$(database)/documents/joinCodes/$(data.joinCode))
+            && get(/databases/$(database)/documents/joinCodes/$(data.joinCode)).data.teamId == data.teamId);
+    }
+
+    // ---------- Usuarios ----------
+    match /users/{uid} {
+      allow read: if signedIn();
+
+      // Registro: siempre como jugador; el equipo solo con un código válido.
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.role == 'player'
+        && request.resource.data.get('storeId', null) == null
+        && validJoin(request.resource.data);
+
+      allow update: if isAdmin()
+        // El propio usuario: datos personales y tokens de notificación.
+        || (request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'photoUrl', 'fcmTokens']))
+        // El propio usuario sin equipo puede unirse con un código.
+        || (request.auth.uid == uid
+            && resource.data.get('teamId', null) == null
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['teamId', 'joinCode'])
+            && validJoin(request.resource.data))
+        // El profe edita dorsal, posición y valoraciones de sus jugadores.
+        || (resource.data.role == 'player'
+            && isCoachOf(resource.data.get('teamId', null))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['number', 'position', 'ratings']));
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Códigos de equipo ----------
+    match /joinCodes/{code} {
+      allow get: if signedIn();
+      allow list, write: if isAdmin();
+    }
+
+    // ---------- Equipos y mensajes ----------
+    match /teams/{teamId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+
+      match /messages/{messageId} {
+        allow read: if isAdmin() || inTeam(teamId);
+        allow create: if (isAdmin() || isCoachOf(teamId))
+          && request.resource.data.authorId == request.auth.uid
+          && request.resource.data.type in ['notice', 'motivation'];
+        allow delete: if isAdmin() || isCoachOf(teamId);
+      }
+    }
+
+    // ---------- Calendario y asistencia ----------
+    match /events/{eventId} {
+      function eventData() { return get(/databases/$(database)/documents/events/$(eventId)).data; }
+
+      allow read: if isAdmin() || inTeam(resource.data.teamId);
+      allow create: if isAdmin() || isCoachOf(request.resource.data.teamId);
+      allow update: if isAdmin() || (isCoachOf(resource.data.teamId) && isCoachOf(request.resource.data.teamId));
+      allow delete: if isAdmin() || isCoachOf(resource.data.teamId);
+
+      match /attendance/{uid} {
+        allow read: if isAdmin() || inTeam(eventData().teamId);
+        // El jugador responde por sí mismo y solo antes de que empiece el evento.
+        allow create, update: if (request.auth.uid == uid
+              && inTeam(eventData().teamId)
+              && eventData().startsAt > request.time
+              && request.resource.data.status in ['yes', 'no', 'maybe'])
+          || isAdmin()
+          || isCoachOf(eventData().teamId);
+        allow delete: if isAdmin() || isCoachOf(eventData().teamId);
+      }
+    }
+
+    // ---------- Estadísticas ----------
+    match /playerStats/{statId} {
+      allow read: if signedIn();
+      allow create, update: if isAdmin() || isCoachOf(request.resource.data.teamId);
+      allow delete: if isAdmin() || isCoachOf(resource.data.teamId);
+    }
+
+    // ---------- Jugadas destacadas ----------
+    match /highlights/{highlightId} {
+      allow read: if signedIn();
+      allow create, update: if isAdmin() || isCoachOf(request.resource.data.teamId);
+      allow delete: if isAdmin() || isCoachOf(resource.data.teamId);
+    }
+
+    // ---------- Torneos ----------
+    match /tournaments/{tournamentId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+      match /matches/{matchId} {
+        allow read: if signedIn();
+        allow write: if isAdmin();
+      }
+    }
+
+    // ---------- Mercado ----------
+    match /stores/{storeId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /products/{productId} {
+      allow read: if signedIn();
+      allow create: if isAdmin() || isStoreOf(request.resource.data.storeId);
+      allow update: if isAdmin() || (isStoreOf(resource.data.storeId) && isStoreOf(request.resource.data.storeId));
+      allow delete: if isAdmin() || isStoreOf(resource.data.storeId);
+    }
+  }
+}
