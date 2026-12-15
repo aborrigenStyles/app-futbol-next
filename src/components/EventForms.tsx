@@ -32,7 +32,12 @@ export function EventForm({ event, onDone }: { event?: TeamEvent; onDone: () => 
   const [start] = useState(() => toDate(event?.startsAt) ?? new Date(Date.now() + 86_400_000));
   const [teamId, setTeamId] = useState(event?.teamId ?? profile?.teamId ?? "");
   const [type, setType] = useState<EventType>(event?.type ?? "match");
+  const { data: teams } = useTeams();
   const [opponent, setOpponent] = useState(event?.opponent ?? "");
+  // "" = escribir a mano; si no, id del equipo rival de la app
+  const [opponentTeamId, setOpponentTeamId] = useState(event?.opponentTeamId ?? "");
+  const rivals = teams.filter((t) => t.id !== teamId);
+  const rivalTeam = rivals.find((t) => t.id === opponentTeamId);
   const [title, setTitle] = useState(event?.title ?? "");
   const [date, setDate] = useState(toInputDate(start));
   const [time, setTime] = useState(
@@ -52,7 +57,8 @@ export function EventForm({ event, onDone }: { event?: TeamEvent; onDone: () => 
     const data = {
       teamId,
       type,
-      opponent: type === "match" ? opponent.trim() || null : null,
+      opponent: type === "match" ? (rivalTeam?.name ?? opponent.trim()) || null : null,
+      opponentTeamId: type === "match" && rivalTeam ? rivalTeam.id : null,
       title: title.trim() || null,
       startsAt: toTimestamp(date, time),
       location: location.trim(),
@@ -90,9 +96,27 @@ export function EventForm({ event, onDone }: { event?: TeamEvent; onDone: () => 
         ))}
       </div>
       {type === "match" ? (
-        <Field label="Rival">
-          <Input value={opponent} onChange={(e) => setOpponent(e.target.value)} placeholder="Ej: CD Benimaclet" />
-        </Field>
+        <>
+          <Field label="Rival">
+            <Select value={opponentTeamId} onChange={(e) => setOpponentTeamId(e.target.value)}>
+              <option value="">Otro rival (escribir)</option>
+              {rivals.length > 0 && (
+                <optgroup label="Equipos de la liga">
+                  {rivals.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </Select>
+          </Field>
+          {!rivalTeam && (
+            <Field label="Nombre del rival">
+              <Input value={opponent} onChange={(e) => setOpponent(e.target.value)} placeholder="Ej: CD Benimaclet" />
+            </Field>
+          )}
+        </>
       ) : (
         <Field label="Título (opcional)">
           <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ej: Táctica y balón parado" />

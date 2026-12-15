@@ -55,6 +55,8 @@ export interface TeamEvent {
   type: EventType;
   title?: string | null;
   opponent?: string | null;
+  /** Si el rival es un equipo de la app, su id (el nombre se guarda igualmente en opponent). */
+  opponentTeamId?: string | null;
   location: string;
   startsAt: Timestamp;
   durationMin?: number;
