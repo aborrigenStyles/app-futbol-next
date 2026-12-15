@@ -3,7 +3,8 @@
  * Requieren el plan Blaze. Despliegue: `firebase deploy --only functions`.
  *
  * - onTeamMessage: push a todo el equipo cuando el profe publica un mensaje.
- * - onEventCreated: push al equipo cuando el profe crea un partido.
+ * - onEventCreated: push a jugadores y profe cuando el admin o el profe crea un partido.
+ * - onTournamentMatchCreated: push a jugadores y profes de los dos equipos de un partido de torneo.
  * - eventReminders: cada hora avisa a quien no ha confirmado un evento de las próximas 24 h,
  *   y manda la motivación ~2 h antes de cada partido.
  * - sendTestPush: el usuario se manda una notificación de prueba a sí mismo (botón en Perfil).
@@ -68,9 +69,34 @@ async function notifyUsers(users: { id: string; data: UserDoc }[], title: string
   return sent;
 }
 
-async function teamPlayers(teamId: string) {
+async function teamMembers(teamId: string) {
   const snap = await db.collection("users").where("teamId", "==", teamId).get();
-  return snap.docs.map((d) => ({ id: d.id, data: d.data() as UserDoc })).filter((u) => u.data.role === "player");
+  return snap.docs.map((d) => ({ id: d.id, data: d.data() as UserDoc }));
+}
+
+async function teamPlayers(teamId: string) {
+  return (await teamMembers(teamId)).filter((u) => u.data.role === "player");
+}
+
+/** Jugadores y profes de uno o varios equipos (sin repetir y sin quien hizo el cambio). */
+async function playersAndCoaches(teamIds: string[], excludeUid?: string | null) {
+  const lists = await Promise.all(teamIds.map(teamMembers));
+  const seen = new Set<string>();
+  return lists
+    .flat()
+    .filter((u) => (u.data.role === "player" || u.data.role === "coach") && u.id !== excludeUid)
+    .filter((u) => !seen.has(u.id) && !!seen.add(u.id));
+}
+
+function formatWhen(t: Timestamp) {
+  return t.toDate().toLocaleString("es-ES", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Europe/Madrid",
+  });
 }
 
 /** Push al equipo cuando el profe publica un aviso o un mensaje motivador. */
@@ -84,30 +110,45 @@ export const onTeamMessage = onDocumentCreated("teams/{teamId}/messages/{message
 });
 
 /**
- * Push al equipo cuando se crea un PARTIDO.
+ * Push cuando se crea un PARTIDO en el calendario (lo cree el admin o el profe):
+ * avisa a los jugadores y al profe del equipo, menos a quien lo ha creado.
  * Los entrenamientos no avisan al crearse (los recurrentes llegarían de golpe);
  * para ellos está el recordatorio de 24 h.
  */
 export const onEventCreated = onDocumentCreated("events/{eventId}", async (event) => {
   const e = event.data?.data();
   if (!e || e.type !== "match" || e.status === "cancelled") return;
-  const when = (e.startsAt as Timestamp).toDate().toLocaleString("es-ES", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "Europe/Madrid",
-  });
-  const players = await teamPlayers(e.teamId);
+  const people = await playersAndCoaches([e.teamId], e.createdBy);
   const sent = await notifyUsers(
-    players,
+    people,
     `⚽ Nuevo partido${e.opponent ? ` vs ${e.opponent}` : ""}`,
-    `${when} · ${e.location}. ¿Vienes? Confírmalo en la app.`,
+    `${formatWhen(e.startsAt as Timestamp)} · ${e.location}. ¿Vienes? Confírmalo en la app.`,
     `/eventos/${event.params.eventId}`,
   );
   logger.info(`Evento ${event.params.eventId}: ${sent} notificaciones`);
 });
+
+/** Push cuando el admin crea un partido de torneo: jugadores y profes de los dos equipos. */
+export const onTournamentMatchCreated = onDocumentCreated(
+  "tournaments/{tournamentId}/matches/{matchId}",
+  async (event) => {
+    const m = event.data?.data();
+    if (!m || m.played) return; // si se carga un resultado ya jugado, no avisa
+    const [tournament, home, away] = await Promise.all([
+      db.doc(`tournaments/${event.params.tournamentId}`).get(),
+      db.doc(`teams/${m.homeTeamId}`).get(),
+      db.doc(`teams/${m.awayTeamId}`).get(),
+    ]);
+    const people = await playersAndCoaches([m.homeTeamId, m.awayTeamId]);
+    const sent = await notifyUsers(
+      people,
+      `🏆 ${tournament.get("name") ?? "Torneo"}: ${home.get("name") ?? "Local"} vs ${away.get("name") ?? "Visitante"}`,
+      `${formatWhen(m.date as Timestamp)}. Mira la clasificación en la app.`,
+      `/torneos/${event.params.tournamentId}`,
+    );
+    logger.info(`Partido de torneo ${event.params.matchId}: ${sent} notificaciones`);
+  },
+);
 
 /** Notificación de prueba al propio usuario (para comprobar que su móvil recibe avisos). */
 export const sendTestPush = onCall(async (req) => {
