@@ -45,3 +45,7 @@ next-env.d.ts
 # functions
 functions/node_modules/
 functions/lib/
+
+# claves de servicio
+*firebase-adminsdk*.json
+service-account*.json

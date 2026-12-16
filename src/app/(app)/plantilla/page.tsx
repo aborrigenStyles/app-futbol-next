@@ -16,7 +16,7 @@ import { DEFAULT_RATINGS, errorMessage, overall, POSITIONS, RATING_KEYS } from "
 
 export default function PlantillaPage() {
   return (
-    <RequireRole roles={["coach", "admin"]}>
+    <RequireRole roles={["coach", "director", "admin"]}>
       <Plantilla />
     </RequireRole>
   );

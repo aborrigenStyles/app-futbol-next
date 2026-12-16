@@ -1,8 +1,10 @@
 rules_version = '2';
 
-// Roles guardados en users/{uid}.role: player | coach | admin | store
+// Roles guardados en users/{uid}.role: player | coach | director | admin | store
 // - player: ve su equipo y confirma SU asistencia.
 // - coach: gestiona eventos, convocatoria, estadísticas, jugadas y mensajes de SU equipo.
+// - director: como el admin, pero solo para SU equipo (datos del equipo, código, miembros y roles
+//   jugador/profe, y todo lo del profe). No toca otros equipos, torneos ni tiendas.
 // - admin: todo.
 // - store: publica productos de SU tienda (users/{uid}.storeId).
 service cloud.firestore {
@@ -16,6 +18,9 @@ service cloud.firestore {
     function myTeam() { return me().get('teamId', null); }
     function inTeam(teamId) { return hasProfile() && teamId != null && myTeam() == teamId; }
     function isCoachOf(teamId) { return hasProfile() && me().role == 'coach' && teamId != null && myTeam() == teamId; }
+    function isDirectorOf(teamId) { return hasProfile() && me().role == 'director' && teamId != null && myTeam() == teamId; }
+    // Profe o director del equipo: gestión del día a día.
+    function isStaffOf(teamId) { return hasProfile() && me().role in ['coach', 'director'] && teamId != null && myTeam() == teamId; }
     function isStoreOf(storeId) { return hasProfile() && me().role == 'store' && storeId != null && me().get('storeId', null) == storeId; }
 
     // Un código de equipo válido para el teamId que se intenta poner.
@@ -48,8 +53,18 @@ service cloud.firestore {
             && validJoin(request.resource.data))
         // El profe edita dorsal, posición, valoraciones, foto y nacionalidad de sus jugadores.
         || (resource.data.role == 'player'
-            && isCoachOf(resource.data.get('teamId', null))
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['number', 'position', 'ratings', 'photoUrl', 'nationality']));
+            && isStaffOf(resource.data.get('teamId', null))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['number', 'position', 'ratings', 'photoUrl', 'nationality']))
+        // El director gestiona a los jugadores y profes de SU equipo: rol (solo jugador/profe),
+        // datos deportivos o sacarlos del equipo. No puede hacer admins, directores ni tiendas.
+        || (isDirectorOf(resource.data.get('teamId', null))
+            && request.auth.uid != uid
+            && resource.data.role in ['player', 'coach']
+            && request.resource.data.role in ['player', 'coach']
+            && request.resource.data.get('teamId', null) in [myTeam(), null]
+            && request.resource.data.get('storeId', null) == null
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['role', 'teamId', 'joinCode', 'storeId', 'number', 'position', 'ratings', 'photoUrl', 'nationality']));
 
       allow delete: if isAdmin();
     }
@@ -57,20 +72,29 @@ service cloud.firestore {
     // ---------- Códigos de equipo ----------
     match /joinCodes/{code} {
       allow get: if signedIn();
-      allow list, write: if isAdmin();
+      allow list, update: if isAdmin();
+      // El director puede regenerar el código de SU equipo.
+      allow create: if isAdmin() || isDirectorOf(request.resource.data.teamId);
+      allow delete: if isAdmin() || isDirectorOf(resource.data.teamId);
     }
 
     // ---------- Equipos y mensajes ----------
     match /teams/{teamId} {
       allow read: if signedIn();
-      allow write: if isAdmin();
+      allow create, delete: if isAdmin();
+      // El director edita nombre, escudo y código de SU equipo (el código nuevo debe apuntar a su equipo).
+      allow update: if isAdmin()
+        || (isDirectorOf(teamId)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'crestUrl', 'joinCode'])
+            && (request.resource.data.joinCode == resource.data.joinCode
+                || getAfter(/databases/$(database)/documents/joinCodes/$(request.resource.data.joinCode)).data.teamId == teamId));
 
       match /messages/{messageId} {
         allow read: if isAdmin() || inTeam(teamId);
-        allow create: if (isAdmin() || isCoachOf(teamId))
+        allow create: if (isAdmin() || isStaffOf(teamId))
           && request.resource.data.authorId == request.auth.uid
           && request.resource.data.type in ['notice', 'motivation'];
-        allow delete: if isAdmin() || isCoachOf(teamId);
+        allow delete: if isAdmin() || isStaffOf(teamId);
       }
     }
 
@@ -79,9 +103,9 @@ service cloud.firestore {
       function eventData() { return get(/databases/$(database)/documents/events/$(eventId)).data; }
 
       allow read: if isAdmin() || inTeam(resource.data.teamId);
-      allow create: if isAdmin() || isCoachOf(request.resource.data.teamId);
-      allow update: if isAdmin() || (isCoachOf(resource.data.teamId) && isCoachOf(request.resource.data.teamId));
-      allow delete: if isAdmin() || isCoachOf(resource.data.teamId);
+      allow create: if isAdmin() || isStaffOf(request.resource.data.teamId);
+      allow update: if isAdmin() || (isStaffOf(resource.data.teamId) && isStaffOf(request.resource.data.teamId));
+      allow delete: if isAdmin() || isStaffOf(resource.data.teamId);
 
       match /attendance/{uid} {
         allow read: if isAdmin() || inTeam(eventData().teamId);
@@ -91,23 +115,23 @@ service cloud.firestore {
               && eventData().startsAt > request.time
               && request.resource.data.status in ['yes', 'no', 'maybe'])
           || isAdmin()
-          || isCoachOf(eventData().teamId);
-        allow delete: if isAdmin() || isCoachOf(eventData().teamId);
+          || isStaffOf(eventData().teamId);
+        allow delete: if isAdmin() || isStaffOf(eventData().teamId);
       }
     }
 
     // ---------- Estadísticas ----------
     match /playerStats/{statId} {
       allow read: if signedIn();
-      allow create, update: if isAdmin() || isCoachOf(request.resource.data.teamId);
-      allow delete: if isAdmin() || isCoachOf(resource.data.teamId);
+      allow create, update: if isAdmin() || isStaffOf(request.resource.data.teamId);
+      allow delete: if isAdmin() || isStaffOf(resource.data.teamId);
     }
 
     // ---------- Jugadas destacadas ----------
     match /highlights/{highlightId} {
       allow read: if signedIn();
-      allow create, update: if isAdmin() || isCoachOf(request.resource.data.teamId);
-      allow delete: if isAdmin() || isCoachOf(resource.data.teamId);
+      allow create, update: if isAdmin() || isStaffOf(request.resource.data.teamId);
+      allow delete: if isAdmin() || isStaffOf(resource.data.teamId);
     }
 
     // ---------- Torneos ----------

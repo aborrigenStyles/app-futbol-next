@@ -84,7 +84,7 @@ async function playersAndCoaches(teamIds: string[], excludeUid?: string | null) 
   const seen = new Set<string>();
   return lists
     .flat()
-    .filter((u) => (u.data.role === "player" || u.data.role === "coach") && u.id !== excludeUid)
+    .filter((u) => ["player", "coach", "director"].includes(u.data.role) && u.id !== excludeUid)
     .filter((u) => !seen.has(u.id) && !!seen.add(u.id));
 }
 

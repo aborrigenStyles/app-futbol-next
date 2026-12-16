@@ -10,7 +10,7 @@ import { AttendanceSummary, groupAttendance, useAttendance } from "@/components/
 import { EventForm } from "@/components/EventForms";
 import { MatchStatsEditor } from "@/components/MatchStatsEditor";
 import { Badge, Button, Card, EmptyState, Loading, Modal } from "@/components/ui";
-import { useAuth, useRole } from "@/lib/auth";
+import { canManageTeamId, useAuth, useRole } from "@/lib/auth";
 import { eventTitle, useTeamMembers } from "@/lib/data";
 import { db } from "@/lib/firebase";
 import { useCollection, useDoc, useNow } from "@/lib/hooks";
@@ -47,7 +47,7 @@ export default function EventoPage() {
   if (loading) return <Loading />;
   if (!event || !profile) return <EmptyState title="Evento no encontrado" />;
 
-  const canManage = isAdmin || (profile.role === "coach" && profile.teamId === event.teamId);
+  const canManage = isAdmin || canManageTeamId(profile, event.teamId);
   const { groups, byUid } = groupAttendance(players, attendance);
   const isPast = (toDate(event.startsAt)?.getTime() ?? 0) < now;
   const nameOf = (uid: string) => players.find((p) => p.id === uid)?.name ?? "Jugador";

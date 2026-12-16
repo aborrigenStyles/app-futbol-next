@@ -1,10 +1,11 @@
 import type { Timestamp } from "firebase/firestore";
 
-export type Role = "player" | "coach" | "admin" | "store";
+export type Role = "player" | "coach" | "director" | "admin" | "store";
 
 export const ROLE_LABEL: Record<Role, string> = {
   player: "Jugador",
   coach: "Profesor / entrenador",
+  director: "Director de equipo",
   admin: "Administrador",
   store: "Tienda aliada",
 };

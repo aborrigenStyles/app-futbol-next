@@ -1,12 +1,13 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { collection, doc, query, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
+import { collection, doc, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
 import { Copy, Pencil, Plus, RefreshCw, Store as StoreIcon, Upload, Users } from "lucide-react";
 import { CountrySelect } from "@/components/CountrySelect";
 import { PhotoPicker } from "@/components/PhotoPicker";
 import { RequireRole } from "@/components/RequireRole";
 import { Badge, Button, Card, EmptyState, ErrorText, Field, Input, Loading, Modal, PageHeader, Select } from "@/components/ui";
+import { useAuth, useRole } from "@/lib/auth";
 import { teamName, useStores, useTeams } from "@/lib/data";
 import { db } from "@/lib/firebase";
 import { useCollection } from "@/lib/hooks";
@@ -16,27 +17,67 @@ import { cn, errorMessage, POSITIONS, randomCode } from "@/lib/utils";
 
 type Tab = "teams" | "users" | "stores";
 
+/** Roles que el director puede dar dentro de su equipo. */
+const DIRECTOR_ASSIGNABLE: Role[] = ["player", "coach"];
+/** Roles que llevan equipo asignado. */
+const TEAM_ROLES: Role[] = ["player", "coach", "director"];
+
+/** Usuarios visibles en el panel: todos para el admin, solo los de su equipo para el director. */
+function usePanelUsers() {
+  const { profile } = useAuth();
+  const { isDirector } = useRole();
+  const teamId = profile?.teamId ?? null;
+  const q = isDirector
+    ? teamId
+      ? query(collection(db, "users"), where("teamId", "==", teamId))
+      : null
+    : query(collection(db, "users"));
+  return useCollection<UserProfile>(q, isDirector ? `team-users:${teamId}` : "all-users");
+}
+
+/** Equipos visibles en el panel: todos para el admin, solo el suyo para el director. */
+function usePanelTeams() {
+  const { profile } = useAuth();
+  const { isDirector } = useRole();
+  const res = useTeams();
+  return isDirector ? { ...res, data: res.data.filter((t) => t.id === profile?.teamId) } : res;
+}
+
 export default function AdminPage() {
   return (
-    <RequireRole roles={["admin"]}>
+    <RequireRole roles={["admin", "director"]}>
       <Admin />
     </RequireRole>
   );
 }
 
 function Admin() {
+  const { profile } = useAuth();
+  const { isDirector } = useRole();
   const [tab, setTab] = useState<Tab>("teams");
+  const tabs: [Tab, string][] = isDirector
+    ? [
+        ["teams", "Equipo"],
+        ["users", "Miembros"],
+      ]
+    : [
+        ["teams", "Equipos"],
+        ["users", "Usuarios"],
+        ["stores", "Tiendas"],
+      ];
+
+  if (isDirector && !profile?.teamId) {
+    return <EmptyState title="Sin equipo asignado" text="El administrador de la liga debe asignarte tu equipo." />;
+  }
+
   return (
     <div>
-      <PageHeader title="Administración" subtitle="Equipos, jugadores, roles y tiendas aliadas" />
-      <div className="mb-5 grid grid-cols-3 gap-1 rounded-xl bg-surface p-1">
-        {(
-          [
-            ["teams", "Equipos"],
-            ["users", "Usuarios"],
-            ["stores", "Tiendas"],
-          ] as const
-        ).map(([t, label]) => (
+      <PageHeader
+        title={isDirector ? "Mi equipo" : "Administración"}
+        subtitle={isDirector ? "Datos del equipo, código, miembros y roles" : "Equipos, jugadores, roles y tiendas aliadas"}
+      />
+      <div className={cn("mb-5 grid gap-1 rounded-xl bg-surface p-1", isDirector ? "grid-cols-2" : "grid-cols-3")}>
+        {tabs.map(([t, label]) => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -48,7 +89,7 @@ function Admin() {
       </div>
       {tab === "teams" && <TeamsAdmin />}
       {tab === "users" && <UsersAdmin />}
-      {tab === "stores" && <StoresAdmin />}
+      {tab === "stores" && !isDirector && <StoresAdmin />}
     </div>
   );
 }
@@ -56,8 +97,9 @@ function Admin() {
 /* ---------------- Equipos ---------------- */
 
 function TeamsAdmin() {
-  const { data: teams, loading } = useTeams();
-  const { data: users } = useCollection<UserProfile>(query(collection(db, "users")), "all-users");
+  const { isDirector } = useRole();
+  const { data: teams, loading } = usePanelTeams();
+  const { data: users } = usePanelUsers();
   const [editing, setEditing] = useState<Team | "new" | null>(null);
 
   async function regenerate(team: Team) {
@@ -72,9 +114,11 @@ function TeamsAdmin() {
 
   return (
     <div className="flex flex-col gap-3">
-      <Button onClick={() => setEditing("new")} className="self-start">
-        <Plus className="size-4" /> Nuevo equipo
-      </Button>
+      {!isDirector && (
+        <Button onClick={() => setEditing("new")} className="self-start">
+          <Plus className="size-4" /> Nuevo equipo
+        </Button>
+      )}
       {loading ? (
         <Loading />
       ) : teams.length === 0 ? (
@@ -83,6 +127,7 @@ function TeamsAdmin() {
         teams.map((t) => {
           const members = users.filter((u) => u.teamId === t.id);
           const coaches = members.filter((u) => u.role === "coach");
+          const directors = members.filter((u) => u.role === "director");
           return (
             <Card key={t.id} className="flex items-center gap-3">
               <div className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-surface-2 font-display font-black">
@@ -99,6 +144,7 @@ function TeamsAdmin() {
                   <Users className="mr-1 inline size-3" />
                   {members.filter((u) => u.role === "player").length} jugadores ·{" "}
                   {coaches.length ? coaches.map((c) => c.name).join(", ") : "sin profe"}
+                  {directors.length > 0 && <> · Dir.: {directors.map((d) => d.name).join(", ")}</>}
                 </p>
                 <p className="mt-1 flex items-center gap-2 text-xs">
                   Código <span className="font-display text-base font-black tracking-widest text-accent">{t.joinCode}</span>
@@ -201,8 +247,9 @@ function TeamForm({ team, onDone }: { team?: Team; onDone: () => void }) {
 /* ---------------- Usuarios ---------------- */
 
 function UsersAdmin() {
-  const { data: users, loading } = useCollection<UserProfile>(query(collection(db, "users")), "all-users");
-  const { data: teams } = useTeams();
+  const { isDirector } = useRole();
+  const { data: users, loading } = usePanelUsers();
+  const { data: teams } = usePanelTeams();
   const { data: stores } = useStores();
   const [filterTeam, setFilterTeam] = useState("");
   const [filterRole, setFilterRole] = useState("");
@@ -217,20 +264,27 @@ function UsersAdmin() {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        <Input placeholder="Buscar…" value={search} onChange={(e) => setSearch(e.target.value)} className="col-span-2 sm:col-span-1" />
-        <Select value={filterTeam} onChange={(e) => setFilterTeam(e.target.value)}>
-          <option value="">Todos los equipos</option>
-          <option value="none">Sin equipo</option>
-          {teams.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </Select>
+      <div className={cn("grid grid-cols-2 gap-2", !isDirector && "sm:grid-cols-3")}>
+        <Input
+          placeholder="Buscar…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className={cn(!isDirector && "col-span-2 sm:col-span-1")}
+        />
+        {!isDirector && (
+          <Select value={filterTeam} onChange={(e) => setFilterTeam(e.target.value)}>
+            <option value="">Todos los equipos</option>
+            <option value="none">Sin equipo</option>
+            {teams.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </Select>
+        )}
         <Select value={filterRole} onChange={(e) => setFilterRole(e.target.value)}>
           <option value="">Todos los roles</option>
-          {(Object.keys(ROLE_LABEL) as Role[]).map((r) => (
+          {(isDirector ? (["player", "coach", "director"] as Role[]) : (Object.keys(ROLE_LABEL) as Role[])).map((r) => (
             <option key={r} value={r}>
               {ROLE_LABEL[r]}
             </option>
@@ -238,7 +292,9 @@ function UsersAdmin() {
         </Select>
       </div>
       <p className="text-xs text-muted">
-        Los usuarios se registran solos (con el código de su equipo). Aquí les asignas rol, equipo o tienda.
+        {isDirector
+          ? "Los jugadores entran solos con el código del equipo. Aquí cambias su rol (jugador o profe), sus datos o los quitas del equipo."
+          : "Los usuarios se registran solos (con el código de su equipo). Aquí les asignas rol, equipo o tienda."}
       </p>
       {loading ? (
         <Loading />
@@ -247,7 +303,12 @@ function UsersAdmin() {
       ) : (
         <div className="flex flex-col divide-y divide-line rounded-2xl border border-line bg-surface">
           {list.map((u) => (
-            <button key={u.id} onClick={() => setEditing(u)} className="flex items-center gap-3 px-4 py-3 text-left hover:bg-surface-2">
+            <button
+              key={u.id}
+              onClick={() => setEditing(u)}
+              disabled={isDirector && !DIRECTOR_ASSIGNABLE.includes(u.role)}
+              className="flex items-center gap-3 px-4 py-3 text-left hover:bg-surface-2 disabled:cursor-default disabled:hover:bg-transparent"
+            >
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold">
                   {u.number != null && <span className="text-muted">{u.number} · </span>}
@@ -273,6 +334,8 @@ function UsersAdmin() {
 }
 
 function UserForm({ user, teams, stores, onDone }: { user: UserProfile; teams: Team[]; stores: Store[]; onDone: () => void }) {
+  const { isDirector } = useRole();
+  const roleOptions = isDirector ? DIRECTOR_ASSIGNABLE : (Object.keys(ROLE_LABEL) as Role[]);
   const [role, setRole] = useState<Role>(user.role);
   const [teamId, setTeamId] = useState(user.teamId ?? "");
   const [storeId, setStoreId] = useState(user.storeId ?? "");
@@ -287,11 +350,14 @@ function UserForm({ user, teams, stores, onDone }: { user: UserProfile; teams: T
     e.preventDefault();
     setBusy(true);
     try {
+      const newTeamId = TEAM_ROLES.includes(role) ? teamId || null : null;
       await updateDoc(doc(db, "users", user.id), {
         photoUrl: photoUrl || null,
         nationality: nationality || null,
         role,
-        teamId: role === "player" || role === "coach" ? teamId || null : null,
+        teamId: newTeamId,
+        // Si sale del equipo, su código deja de valer para él.
+        ...(newTeamId !== (user.teamId ?? null) && !newTeamId ? { joinCode: null } : {}),
         storeId: role === "store" ? storeId || null : null,
         number: number === "" ? null : Number(number),
         position: position || null,
@@ -309,17 +375,17 @@ function UserForm({ user, teams, stores, onDone }: { user: UserProfile; teams: T
       <p className="text-sm text-muted">{user.email}</p>
       <Field label="Rol">
         <Select value={role} onChange={(e) => setRole(e.target.value as Role)}>
-          {(Object.keys(ROLE_LABEL) as Role[]).map((r) => (
+          {roleOptions.map((r) => (
             <option key={r} value={r}>
               {ROLE_LABEL[r]}
             </option>
           ))}
         </Select>
       </Field>
-      {(role === "player" || role === "coach") && (
+      {TEAM_ROLES.includes(role) && (
         <Field label="Equipo">
           <Select value={teamId} onChange={(e) => setTeamId(e.target.value)}>
-            <option value="">Sin equipo</option>
+            <option value="">{isDirector ? "Quitar del equipo" : "Sin equipo"}</option>
             {teams.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name}

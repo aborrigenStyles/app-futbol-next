@@ -34,18 +34,19 @@ export interface NavItem {
 }
 
 export const NAV: NavItem[] = [
-  { href: "/inicio", label: "Inicio", icon: House, roles: ["player", "coach", "admin"], primary: ["player", "coach"] },
+  { href: "/inicio", label: "Inicio", icon: House, roles: ["player", "coach", "director", "admin"], primary: ["player", "coach", "director"] },
   { href: "/admin", label: "Admin", icon: Shield, roles: ["admin"], primary: ["admin"] },
-  { href: "/calendario", label: "Calendario", icon: CalendarDays, roles: ["player", "coach", "admin"], primary: ["player", "coach", "admin"] },
+  { href: "/admin", label: "Mi equipo", icon: Shield, roles: ["director"], primary: ["director"] },
+  { href: "/calendario", label: "Calendario", icon: CalendarDays, roles: ["player", "coach", "director", "admin"], primary: ["player", "coach", "director", "admin"] },
   { href: "/mi-carta", label: "Mi carta", icon: IdCard, roles: ["player"], primary: ["player"] },
-  { href: "/plantilla", label: "Plantilla", icon: Users, roles: ["coach", "admin"], primary: ["coach"] },
-  { href: "/estadisticas", label: "Estadísticas", icon: ChartColumn, roles: ["player", "coach", "admin"] },
-  { href: "/jugadas", label: "Jugadas", icon: Clapperboard, roles: ["player", "coach", "admin"] },
-  { href: "/mensajes", label: "Mensajes", icon: MessageSquare, roles: ["player", "coach", "admin"], primary: ["coach"] },
-  { href: "/torneos", label: "Torneos", icon: Trophy, roles: ["player", "coach", "admin", "store"], primary: ["player", "admin"] },
-  { href: "/mercado", label: "Mercado", icon: ShoppingBag, roles: ["player", "coach", "admin", "store"], primary: ["admin", "store"] },
+  { href: "/plantilla", label: "Plantilla", icon: Users, roles: ["coach", "director", "admin"], primary: ["coach", "director"] },
+  { href: "/estadisticas", label: "Estadísticas", icon: ChartColumn, roles: ["player", "coach", "director", "admin"] },
+  { href: "/jugadas", label: "Jugadas", icon: Clapperboard, roles: ["player", "coach", "director", "admin"] },
+  { href: "/mensajes", label: "Mensajes", icon: MessageSquare, roles: ["player", "coach", "director", "admin"], primary: ["coach"] },
+  { href: "/torneos", label: "Torneos", icon: Trophy, roles: ["player", "coach", "director", "admin", "store"], primary: ["player", "admin"] },
+  { href: "/mercado", label: "Mercado", icon: ShoppingBag, roles: ["player", "coach", "director", "admin", "store"], primary: ["admin", "store"] },
   { href: "/mercado/mi-tienda", label: "Mi tienda", icon: Store, roles: ["store", "admin"], primary: ["store"] },
-  { href: "/perfil", label: "Perfil", icon: User, roles: ["player", "coach", "admin", "store"], primary: ["player", "coach", "admin", "store"] },
+  { href: "/perfil", label: "Perfil", icon: User, roles: ["player", "coach", "director", "admin", "store"], primary: ["player", "coach", "director", "admin", "store"] },
 ];
 
 export function navFor(role: Role) {
@@ -89,7 +90,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             const active = isActive(pathname, item.href);
             return (
               <Link
-                key={item.href}
+                key={item.href + item.label}
                 href={item.href}
                 className={cn(
                   "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition",
@@ -114,7 +115,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             const active = isActive(pathname, item.href);
             return (
               <Link
-                key={item.href}
+                key={item.href + item.label}
                 href={item.href}
                 className={cn(
                   "flex flex-1 flex-col items-center gap-1 py-2.5 text-[11px] font-medium",

@@ -9,6 +9,7 @@ Incluye todo el MVP salvo el análisis de partidos con IA, que queda preparado p
 |---|---|
 | Jugador | Inicio (próximo evento + confirmar asistencia + mensaje del día), Calendario, Mi carta, Estadísticas, Jugadas, Mensajes, Torneos, Mercado, Perfil |
 | Profe | Lo anterior + crear partidos y entrenamientos (también recurrentes), convocatoria en tiempo real, resultado y estadísticas por jugador, plantilla (dorsal, posición, valoraciones de la carta), jugadas y mensajes al equipo |
+| Director de equipo | Como el admin pero solo para SU equipo: «Mi equipo» (nombre, escudo, código), miembros y roles jugador/profe, más todo lo del profe. No ve ni edita otros equipos, torneos ni tiendas |
 | Admin | Panel de equipos (con código de acceso), usuarios y roles, tiendas aliadas, torneos con clasificación automática; puede ver y gestionar cualquier equipo |
 | Tienda | Publicar productos con descuento, cupón y enlace |
 
@@ -45,7 +46,8 @@ Abre http://localhost:3000.
 1. El admin crea los equipos → cada equipo recibe un **código** (p. ej. `K7P2QX`).
 2. Los jugadores se registran con ese código y quedan dentro de su equipo.
 3. El profe se registra igual y el admin le cambia el rol a **Profesor / entrenador** en Usuarios.
-4. Las tiendas: el admin crea la tienda en *Tiendas* y asigna el rol **Tienda aliada** a su cuenta.
+4. El director de equipo: el admin le pone el rol **Director de equipo** y su equipo en Usuarios.
+5. Las tiendas: el admin crea la tienda en *Tiendas* y asigna el rol **Tienda aliada** a su cuenta.
 
 ## Notificaciones push (opcional)
 

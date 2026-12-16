@@ -58,8 +58,19 @@ export function useRole() {
     role,
     isPlayer: role === "player",
     isCoach: role === "coach",
+    isDirector: role === "director",
     isAdmin: role === "admin",
     isStore: role === "store",
-    canManageTeam: role === "coach" || role === "admin",
+    canManageTeam: role === "coach" || role === "director" || role === "admin",
   };
+}
+
+/**
+ * ¿Puede gestionar (como profe/admin) el equipo indicado?
+ * El admin, cualquier equipo; el profe y el director, solo el suyo.
+ */
+export function canManageTeamId(profile: UserProfile | null | undefined, teamId?: string | null) {
+  if (!profile || !teamId) return false;
+  if (profile.role === "admin") return true;
+  return (profile.role === "coach" || profile.role === "director") && profile.teamId === teamId;
 }
